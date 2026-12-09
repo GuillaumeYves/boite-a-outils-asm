@@ -41,12 +41,21 @@ _start:
         cmp     rbx, r12
         jb      .convert                ; tant que rbx < octets lus
 
-        ; write(1, tampon, r12) : réécrit le bloc converti.
+        ; Écrit le bloc jusqu'au bout : write peut en écrire moins que demandé.
+        ; rbx = nombre d'octets du bloc déjà écrits.
+        xor     ebx, ebx
+.write_rest:
         mov     eax, 1                  ; rax = 1 : numéro de write
         mov     edi, 1                  ; rdi = 1 : sortie standard
-        mov     rsi, tampon             ; rsi = adresse du bloc
-        mov     rdx, r12                ; rdx = taille du bloc
+        lea     rsi, [tampon + rbx]     ; rsi = premier octet pas encore écrit
+        mov     rdx, r12
+        sub     rdx, rbx                ; rdx = octets restants
         syscall
+        test    rax, rax
+        jle     .exit                   ; erreur d'écriture (traitée au TP 2)
+        add     rbx, rax                ; octets écrits en plus
+        cmp     rbx, r12
+        jb      .write_rest             ; il en reste : on recommence
         jmp     .read_block             ; bloc suivant
 
 .exit:

@@ -25,9 +25,15 @@ _start:
         syscall
         test    rax, rax
         jle     .find_end               ; 0 : fin de l'entrée ; négatif : erreur (traitée au TP 2)
-        add     r12, rax
-        cmp     byte [tampon + r12 - 1], 10
-        je      .find_end               ; le morceau finit la ligne : inutile d'attendre la suite
+        mov     rbx, r12                ; rbx = début du nouveau morceau
+        add     r12, rax                ; r12 = octets lus au total
+.scan_new:
+        ; Cherche un saut de ligne dans le morceau qui vient d'arriver (au moins un octet).
+        cmp     byte [tampon + rbx], 10
+        je      .find_end               ; ligne complète : inutile d'attendre la suite
+        inc     rbx
+        cmp     rbx, r12
+        jb      .scan_new
         cmp     r12, BUFFER_SIZE
         jb      .read_more              ; tampon pas encore plein
 

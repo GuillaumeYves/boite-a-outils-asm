@@ -1,0 +1,5 @@
+# Fichiers objets et exécutables produits par make.
+*.o
+/majuscules
+/compte
+/inverse

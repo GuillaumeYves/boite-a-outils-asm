@@ -10,9 +10,9 @@ LD := x86_64-linux-gnu-ld
 RUN := qemu-x86_64
 endif
 
-PROGRAMS := majuscules compte inverse
+PROGRAMMES := majuscules compte inverse
 
-all: $(PROGRAMS)
+all: $(PROGRAMMES)
 
 # Assemblage avec les informations de débogage pour GDB.
 %.o: %.asm
@@ -23,12 +23,13 @@ all: $(PROGRAMS)
 %: %.o lib.o
 	$(LD) $^ -o $@
 
-# Les tests lancent les filtres avec le préfixe RUN.
-test: all
+# Teste d'abord la bibliothèque, puis les filtres, avec le préfixe RUN.
+test: all test_lib
+	$(RUN) ./test_lib
 	RUN="$(RUN)" bash tests.sh
 
 clean:
-	rm -f *.o $(PROGRAMS)
+	rm -f *.o $(PROGRAMMES) test_lib
 
 .PHONY: all test clean
 .PRECIOUS: %.o

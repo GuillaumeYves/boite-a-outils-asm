@@ -1,65 +1,97 @@
-; majuscules.asm : filtre Unix qui recopie l'entrée standard sur la sortie
-; standard en convertissant les minuscules ASCII ('a' à 'z') en majuscules.
-; Les autres octets sont recopiés tels quels.
+; majuscules.asm : filtre Unix qui recopie un fichier, ou l'entrée standard, sur
+; la sortie standard en convertissant les minuscules ASCII ('a' à 'z') en
+; majuscules. Les autres octets sont recopiés tels quels.
 
-BUFFER_SIZE equ 4096            ; taille d'un bloc lu
-CASE_OFFSET equ 'a' - 'A'       ; écart entre minuscule et majuscule : 32
+SYS_READ      equ 0             ; numéros des appels système
+SYS_WRITE     equ 1
+SYS_CLOSE     equ 3
+SYS_EXIT      equ 60
+TAILLE_TAMPON equ 4096          ; taille d'un bloc lu
+
+extern ouvrir_entree
+extern en_majuscules
+extern ecrire_chaine
+
+section .rodata
+msg_usage     db "majuscules : usage : majuscules [FICHIER]", 10, 0
+msg_ouverture db "majuscules : impossible d'ouvrir le fichier", 10, 0
+msg_lecture   db "majuscules : impossible de lire l'entrée", 10, 0
+msg_ecriture  db "majuscules : impossible d'écrire le résultat", 10, 0
 
 section .bss
-tampon  resb BUFFER_SIZE        ; bloc lu, converti sur place puis réécrit
+tampon  resb TAILLE_TAMPON      ; bloc lu, converti sur place puis réécrit
 
 section .text
 global _start
 
 _start:
-.read_block:
-        ; read(0, tampon, BUFFER_SIZE) : rax reçoit le nombre d'octets lus.
-        xor     eax, eax                ; rax = 0 : numéro de read
-        xor     edi, edi                ; rdi = 0 : entrée standard
-        mov     rsi, tampon             ; rsi = adresse du tampon
-        mov     edx, BUFFER_SIZE        ; rdx = nombre maximal d'octets
+        mov     rdi, [rsp]              ; rdi = argc
+        lea     rsi, [rsp + 8]          ; rsi = adresse de argv[0]
+        cmp     rdi, 2
+        ja      .erreur_usage           ; plus d'un argument
+        call    ouvrir_entree
+        test    rax, rax
+        jl      .erreur_ouverture       ; négatif : open a échoué
+        mov     r13, rax                ; r13 = descripteur à lire
+
+.lire_bloc:
+        ; read(r13, tampon, TAILLE_TAMPON)
+        mov     eax, SYS_READ
+        mov     edi, r13d
+        mov     rsi, tampon
+        mov     edx, TAILLE_TAMPON
         syscall
         test    rax, rax
-        jle     .exit                   ; 0 : fin de l'entrée ; négatif : erreur (traitée au TP 2)
+        jl      .erreur_lecture         ; négatif : read a échoué
+        je      .fin                    ; 0 : fin de l'entrée
+        mov     r12, rax                ; r12 = octets du bloc, préservé par les appels
 
-        ; r12 = nombre d'octets du bloc, hors de rax, rcx et r11 que syscall écrase.
-        mov     r12, rax
-        ; rbx = indice de l'octet courant dans le tampon.
+        mov     rdi, tampon
+        mov     rsi, r12
+        call    en_majuscules
+
+        ; write peut écrire moins que demandé : rbx compte les octets déjà écrits.
         xor     ebx, ebx
-
-.convert:
-        ; Un octet entre 'a' et 'z' (comparaison non signée) devient majuscule.
-        movzx   eax, byte [tampon + rbx] ; al = octet courant, reste de rax à zéro
-        cmp     al, 'a'
-        jb      .next                   ; avant 'a' : inchangé
-        cmp     al, 'z'
-        ja      .next                   ; après 'z' : inchangé
-        sub     al, CASE_OFFSET         ; 'a' (97) devient 'A' (65)
-        mov     [tampon + rbx], al
-.next:
-        inc     rbx
-        cmp     rbx, r12
-        jb      .convert                ; tant que rbx < octets lus
-
-        ; Écrit le bloc jusqu'au bout : write peut en écrire moins que demandé.
-        ; rbx = nombre d'octets du bloc déjà écrits.
-        xor     ebx, ebx
-.write_rest:
-        mov     eax, 1                  ; rax = 1 : numéro de write
-        mov     edi, 1                  ; rdi = 1 : sortie standard
-        lea     rsi, [tampon + rbx]     ; rsi = premier octet pas encore écrit
+.ecrire_reste:
+        mov     eax, SYS_WRITE
+        mov     edi, 1                  ; sortie standard
+        lea     rsi, [tampon + rbx]     ; premier octet pas encore écrit
         mov     rdx, r12
-        sub     rdx, rbx                ; rdx = octets restants
+        sub     rdx, rbx                ; octets restants
         syscall
         test    rax, rax
-        jle     .exit                   ; erreur d'écriture (traitée au TP 2)
-        add     rbx, rax                ; octets écrits en plus
+        jle     .erreur_ecriture        ; rien n'a été écrit
+        add     rbx, rax
         cmp     rbx, r12
-        jb      .write_rest             ; il en reste : on recommence
-        jmp     .read_block             ; bloc suivant
+        jb      .ecrire_reste
+        jmp     .lire_bloc
 
-.exit:
-        ; exit(0)
-        mov     eax, 60                 ; rax = 60 : numéro de exit
-        xor     edi, edi                ; rdi = 0 : code de retour
+.fin:
+        test    r13, r13
+        jz      .sortie                 ; entrée standard : rien à fermer
+        mov     eax, SYS_CLOSE
+        mov     edi, r13d
+        syscall
+.sortie:
+        mov     eax, SYS_EXIT
+        xor     edi, edi                ; code 0 : succès
+        syscall
+
+; Erreurs : choisit le message, l'écrit sur le descripteur 2, sort avec le code 1.
+.erreur_usage:
+        mov     rsi, msg_usage
+        jmp     .echec
+.erreur_ouverture:
+        mov     rsi, msg_ouverture
+        jmp     .echec
+.erreur_lecture:
+        mov     rsi, msg_lecture
+        jmp     .echec
+.erreur_ecriture:
+        mov     rsi, msg_ecriture
+.echec:
+        mov     edi, 2                  ; sortie d'erreur
+        call    ecrire_chaine
+        mov     eax, SYS_EXIT
+        mov     edi, 1
         syscall

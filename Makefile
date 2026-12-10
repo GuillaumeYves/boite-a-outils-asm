@@ -18,9 +18,10 @@ all: $(PROGRAMS)
 %.o: %.asm
 	nasm -f elf64 -g -F dwarf $< -o $@
 
-# Édition de liens statique, sans bibliothèque C.
-%: %.o
-	$(LD) $< -o $@
+# Édition de liens statique, sans bibliothèque C : chaque programme est lié
+# avec lib.o, assemblé une seule fois.
+%: %.o lib.o
+	$(LD) $^ -o $@
 
 # Les tests lancent les filtres avec le préfixe RUN.
 test: all

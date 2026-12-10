@@ -1,119 +1,144 @@
-; compte.asm : filtre Unix qui lit toute l'entrée standard puis affiche sur une
-; ligne le nombre d'octets, de lignes et de mots, séparés par un espace.
-; Un mot est une suite de caractères autres que l'espace, la tabulation et le
-; saut de ligne.
+; compte.asm : filtre Unix qui lit tout un fichier, ou l'entrée standard, puis
+; affiche sur une ligne le nombre d'octets, de lignes et de mots, séparés par un
+; espace. Un mot est une suite de caractères autres que l'espace, la tabulation
+; et le saut de ligne.
 
-BUFFER_SIZE equ 4096            ; taille d'un bloc lu
-OUTPUT_SIZE equ 64              ; 3 nombres de 20 chiffres au plus, 2 espaces, 1 saut de ligne
-COUNT_BYTES equ 0               ; indices dans le tableau counts
-COUNT_LINES equ 1
-COUNT_WORDS equ 2
+SYS_READ      equ 0             ; numéros des appels système
+SYS_CLOSE     equ 3
+SYS_EXIT      equ 60
+TAILLE_TAMPON equ 4096          ; taille d'un bloc lu
+TAILLE_SORTIE equ 64            ; 3 nombres de 20 chiffres au plus, 3 séparateurs, 1 octet nul
+OCTETS        equ 0             ; indices dans le tableau compteurs
+LIGNES        equ 1
+MOTS          equ 2
+NB_COMPTEURS  equ 3
+
+extern ouvrir_entree
+extern compter_lignes
+extern entier_vers_decimal
+extern ecrire_chaine
+
+section .rodata
+msg_usage     db "compte : usage : compte [FICHIER]", 10, 0
+msg_ouverture db "compte : impossible d'ouvrir le fichier", 10, 0
+msg_lecture   db "compte : impossible de lire l'entrée", 10, 0
+msg_ecriture  db "compte : impossible d'écrire le résultat", 10, 0
 
 section .data
-counts  dq 0, 0, 0              ; octets, lignes, mots
+compteurs dq 0, 0, 0            ; octets, lignes, mots
 
 section .bss
-tampon  resb BUFFER_SIZE        ; bloc lu
-output  resb OUTPUT_SIZE        ; ligne de résultat, remplie par la fin
+tampon  resb TAILLE_TAMPON      ; bloc lu
+sortie  resb TAILLE_SORTIE      ; ligne de résultat
 
 section .text
 global _start
 
 _start:
-        ; r13 = 1 si le dernier octet lu fait partie d'un mot, 0 sinon.
-        ; Il survit d'un bloc à l'autre : un mot coupé entre deux blocs n'est compté qu'une fois.
+        mov     rdi, [rsp]              ; rdi = argc
+        lea     rsi, [rsp + 8]          ; rsi = adresse de argv[0]
+        cmp     rdi, 2
+        ja      .erreur_usage           ; plus d'un argument
+        call    ouvrir_entree
+        test    rax, rax
+        jl      .erreur_ouverture       ; négatif : open a échoué
+        mov     r14, rax                ; r14 = descripteur à lire
+        ; r13 = 1 si le dernier octet lu fait partie d'un mot, 0 sinon. Il survit d'un
+        ; bloc à l'autre : un mot coupé entre deux blocs n'est compté qu'une fois.
         xor     r13d, r13d
 
-.read_block:
-        ; read(0, tampon, BUFFER_SIZE) : rax reçoit le nombre d'octets lus.
-        xor     eax, eax                ; rax = 0 : numéro de read
-        xor     edi, edi                ; rdi = 0 : entrée standard
-        mov     rsi, tampon             ; rsi = adresse du tampon
-        mov     edx, BUFFER_SIZE        ; rdx = nombre maximal d'octets
+.lire_bloc:
+        ; read(r14, tampon, TAILLE_TAMPON)
+        mov     eax, SYS_READ
+        mov     edi, r14d
+        mov     rsi, tampon
+        mov     edx, TAILLE_TAMPON
         syscall
         test    rax, rax
-        jle     .print                  ; 0 : fin de l'entrée ; négatif : erreur (traitée au TP 2)
+        jl      .erreur_lecture         ; négatif : read a échoué
+        je      .fermer                 ; 0 : fin de l'entrée
+        mov     r12, rax                ; r12 = octets du bloc, préservé par les appels
+        add     [compteurs + OCTETS*8], r12
 
-        ; r12 = nombre d'octets du bloc, hors de rax, rcx et r11 que syscall écrase.
-        mov     r12, rax
-        add     [counts + COUNT_BYTES*8], r12 ; chaque octet lu compte
-        ; rbx = indice de l'octet courant dans le tampon.
+        mov     rdi, tampon
+        mov     rsi, r12
+        call    compter_lignes
+        add     [compteurs + LIGNES*8], rax
+
+        ; Compte les mots : rbx = indice de l'octet courant.
         xor     ebx, ebx
-
-.scan:
-        movzx   eax, byte [tampon + rbx] ; al = octet courant, reste de rax à zéro
-        cmp     al, 10
-        jne     .not_newline
-        inc     qword [counts + COUNT_LINES*8] ; un saut de ligne termine une ligne
-        jmp     .separator
-.not_newline:
+.examiner:
+        movzx   eax, byte [tampon + rbx]
         cmp     al, ' '
-        je      .separator
+        je      .separateur
         cmp     al, 9                   ; tabulation
-        je      .separator
-        ; Octet de mot : un nouveau mot commence seulement si le précédent n'en était pas un.
+        je      .separateur
+        cmp     al, 10                  ; saut de ligne
+        je      .separateur
+        ; Un mot commence seulement si l'octet précédent n'était pas dans un mot.
         test    r13, r13
-        jnz     .next
-        inc     qword [counts + COUNT_WORDS*8]
+        jnz     .suivant
+        inc     qword [compteurs + MOTS*8]
         mov     r13d, 1
-        jmp     .next
-.separator:
+        jmp     .suivant
+.separateur:
         xor     r13d, r13d              ; hors d'un mot
-.next:
+.suivant:
         inc     rbx
         cmp     rbx, r12
-        jb      .scan                   ; tant que rbx < octets lus
-        jmp     .read_block             ; bloc suivant
+        jb      .examiner
+        jmp     .lire_bloc
 
-.print:
-        ; Remplit output par la fin : saut de ligne, puis mots, lignes et octets.
-        ; rsi = premier caractère déjà écrit, il recule à chaque caractère ajouté.
-        lea     rsi, [output + OUTPUT_SIZE - 1]
-        mov     byte [rsi], 10
-        ; rcx = diviseur : aucun syscall dans cette boucle, il n'est pas écrasé.
-        mov     ecx, 10
-        ; r8 = indice du compteur à convertir, de COUNT_WORDS à COUNT_BYTES.
-        mov     r8d, COUNT_WORDS
-.number:
-        mov     rax, [counts + r8*8]    ; rax = nombre à convertir
-.digit:
-        ; Divisions successives par 10 : chaque reste est un chiffre, unités d'abord.
-        xor     edx, edx                ; rdx:rax = rax
-        div     rcx                     ; rax = quotient, rdx = chiffre des unités
-        add     dl, '0'                 ; chiffre -> caractère
-        dec     rsi
-        mov     [rsi], dl
-        test    rax, rax
-        jnz     .digit                  ; au moins un tour : 0 s'affiche 0
-        test    r8, r8
-        jz      .write                  ; le nombre d'octets est le premier : terminé
-        dec     rsi
-        mov     byte [rsi], ' '         ; séparateur avant le nombre suivant
-        dec     r8
-        jmp     .number
-
-.write:
-        ; r14 = début du texte, r12 = sa longueur, rbx = octets déjà écrits.
-        mov     r14, rsi
-        lea     r12, [output + OUTPUT_SIZE]
-        sub     r12, rsi
-        xor     ebx, ebx
-.write_rest:
-        ; write peut écrire moins que demandé : on recommence avec le reste.
-        mov     eax, 1                  ; rax = 1 : numéro de write
-        mov     edi, 1                  ; rdi = 1 : sortie standard
-        lea     rsi, [r14 + rbx]        ; rsi = premier octet pas encore écrit
-        mov     rdx, r12
-        sub     rdx, rbx                ; rdx = octets restants
+.fermer:
+        test    r14, r14
+        jz      .afficher               ; entrée standard : rien à fermer
+        mov     eax, SYS_CLOSE
+        mov     edi, r14d
         syscall
-        test    rax, rax
-        jle     .exit                   ; erreur d'écriture (traitée au TP 2)
-        add     rbx, rax
-        cmp     rbx, r12
-        jb      .write_rest
 
-.exit:
-        ; exit(0)
-        mov     eax, 60                 ; rax = 60 : numéro de exit
-        xor     edi, edi                ; rdi = 0 : code de retour
+.afficher:
+        ; rbx = indice du compteur, r12 = prochaine place libre dans sortie.
+        xor     ebx, ebx
+        mov     r12, sortie
+.nombre:
+        mov     rdi, [compteurs + rbx*8]
+        mov     rsi, r12
+        call    entier_vers_decimal
+        add     r12, rax                ; avance du nombre de chiffres
+        mov     byte [r12], ' '         ; remplace l'octet nul
+        inc     r12
+        inc     rbx
+        cmp     rbx, NB_COMPTEURS
+        jb      .nombre
+        mov     byte [r12 - 1], 10      ; le dernier espace devient un saut de ligne
+        mov     byte [r12], 0
+
+        mov     edi, 1                  ; sortie standard
+        mov     rsi, sortie
+        call    ecrire_chaine
+        sub     r12, sortie             ; r12 = longueur de la ligne
+        cmp     rax, r12
+        jl      .erreur_ecriture        ; erreur (négatif) ou ligne incomplète
+
+        mov     eax, SYS_EXIT
+        xor     edi, edi                ; code 0 : succès
+        syscall
+
+; Erreurs : choisit le message, l'écrit sur le descripteur 2, sort avec le code 1.
+.erreur_usage:
+        mov     rsi, msg_usage
+        jmp     .echec
+.erreur_ouverture:
+        mov     rsi, msg_ouverture
+        jmp     .echec
+.erreur_lecture:
+        mov     rsi, msg_lecture
+        jmp     .echec
+.erreur_ecriture:
+        mov     rsi, msg_ecriture
+.echec:
+        mov     edi, 2                  ; sortie d'erreur
+        call    ecrire_chaine
+        mov     eax, SYS_EXIT
+        mov     edi, 1
         syscall

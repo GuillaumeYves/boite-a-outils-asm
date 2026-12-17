@@ -26,7 +26,7 @@ all: $(PROGRAMMES) libtexte.a demo
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-main.o: texte.h
+main.o tests_c.o: texte.h
 
 # Édition de liens statique, sans bibliothèque C : chaque programme est lié
 # avec lib.o, assemblé une seule fois.
@@ -40,13 +40,17 @@ libtexte.a: lib.o
 demo: main.o libtexte.a
 	$(CC) $< -L. -ltexte -o $@
 
-# Teste d'abord la bibliothèque, puis les filtres, avec le préfixe RUN.
-test: all test_lib
+tests_c: tests_c.o libtexte.a
+	$(CC) $< -L. -ltexte -o $@
+
+# Teste la bibliothèque, puis les filtres, puis les fonctions vues du C.
+test: all test_lib tests_c
 	$(RUN) ./test_lib
 	RUN="$(RUN)" bash tests.sh
+	$(RUN) ./tests_c
 
 clean:
-	rm -f *.o *.a $(PROGRAMMES) test_lib demo
+	rm -f *.o *.a $(PROGRAMMES) test_lib demo tests_c
 
 .PHONY: all test clean
 .PRECIOUS: %.o

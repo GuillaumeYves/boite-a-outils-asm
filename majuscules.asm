@@ -95,3 +95,6 @@ _start:
         mov     eax, SYS_EXIT
         mov     edi, 1
         syscall
+
+; Pile non exécutable : sans cette section, l'éditeur de liens avertit.
+section .note.GNU-stack noalloc noexec nowrite progbits

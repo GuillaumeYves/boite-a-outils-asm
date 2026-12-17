@@ -1,27 +1,44 @@
-# Makefile : assemble, lie et teste les trois filtres.
+# Makefile : construit les filtres et la bibliothèque, lance les tests.
 
-# Choix de l'éditeur de liens et du lanceur selon la machine.
+# Choix des outils x86-64 et du lanceur selon la machine.
 ARCH := $(shell uname -m)
 ifeq ($(ARCH),x86_64)
 LD := ld
+CC := gcc
+AR := ar
 RUN :=
 else
 LD := x86_64-linux-gnu-ld
-RUN := qemu-x86_64
+CC := x86_64-linux-gnu-gcc
+AR := x86_64-linux-gnu-ar
+RUN := qemu-x86_64 -L /usr/x86_64-linux-gnu
 endif
+CFLAGS := -Wall -Wextra -O2
 
 PROGRAMMES := majuscules compte inverse
 
-all: $(PROGRAMMES)
+all: $(PROGRAMMES) libtexte.a demo
 
 # Assemblage avec les informations de débogage pour GDB.
 %.o: %.asm
 	nasm -f elf64 -g -F dwarf $< -o $@
 
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+main.o: texte.h
+
 # Édition de liens statique, sans bibliothèque C : chaque programme est lié
 # avec lib.o, assemblé une seule fois.
 %: %.o lib.o
 	$(LD) $^ -o $@
+
+libtexte.a: lib.o
+	$(AR) rcs $@ $^
+
+# Programmes C : la bibliothèque se place après les objets qui l'utilisent.
+demo: main.o libtexte.a
+	$(CC) $< -L. -ltexte -o $@
 
 # Teste d'abord la bibliothèque, puis les filtres, avec le préfixe RUN.
 test: all test_lib
@@ -29,7 +46,7 @@ test: all test_lib
 	RUN="$(RUN)" bash tests.sh
 
 clean:
-	rm -f *.o $(PROGRAMMES) test_lib
+	rm -f *.o *.a $(PROGRAMMES) test_lib demo
 
 .PHONY: all test clean
 .PRECIOUS: %.o

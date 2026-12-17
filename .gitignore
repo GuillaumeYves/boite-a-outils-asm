@@ -1,6 +1,8 @@
-# Fichiers objets et exécutables produits par make.
+# Fichiers objets, archives et exécutables produits par make.
 *.o
+*.a
 /majuscules
 /compte
 /inverse
 /test_lib
+/demo

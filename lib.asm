@@ -7,6 +7,8 @@ SYS_OPEN    equ 2
 O_RDONLY    equ 0
 ECART_CASSE equ 'a' - 'A'       ; écart entre minuscule et majuscule : 32
 
+default rel                     ; adresses relatives à rip, exigées par un exécutable PIE
+
 section .text
 global longueur
 global ecrire_chaine
@@ -144,3 +146,6 @@ ouvrir_entree:
         syscall
 .fin:
         ret
+
+; Pile non exécutable : sans cette section, l'éditeur de liens avertit.
+section .note.GNU-stack noalloc noexec nowrite progbits

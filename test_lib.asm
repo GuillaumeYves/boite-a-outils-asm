@@ -155,3 +155,6 @@ identiques:
         inc     eax                     ; octet nul atteint des deux côtés
 .fin:
         ret
+
+; Pile non exécutable : sans cette section, l'éditeur de liens avertit.
+section .note.GNU-stack noalloc noexec nowrite progbits

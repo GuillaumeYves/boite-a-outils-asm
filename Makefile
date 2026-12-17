@@ -26,6 +26,10 @@ all: $(PROGRAMMES) libtexte.a demo
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# Le même source C, sans optimisation puis en -O2.
+reference-%.o: reference.c reference.h
+	$(CC) -Wall -Wextra -$* -c $< -o $@
+
 main.o tests_c.o: texte.h
 
 # Édition de liens statique, sans bibliothèque C : chaque programme est lié

@@ -1,6 +1,6 @@
 # boite-a-outils-asm
 
-Boîte à outils texte écrite entièrement en assembleur x86-64 avec NASM, sans aucune dépendance, pas même la bibliothèque C. Chaque outil est un filtre Unix : il lit l'entrée standard, transforme le texte et écrit sur la sortie standard, en n'utilisant que les appels système `read`, `write` et `exit`.
+Boîte à outils texte écrite entièrement en assembleur x86-64 avec NASM, sans aucune dépendance, pas même la bibliothèque C. Chaque outil est un filtre Unix : il lit un fichier ou l'entrée standard, transforme le texte et écrit sur la sortie standard, en n'utilisant que les appels système `open`, `read`, `write`, `close` et `exit`. Le code commun est regroupé dans une bibliothèque, `lib.asm`.
 
 | Filtre | Rôle | Oracle de test |
 |---|---|---|
@@ -12,15 +12,30 @@ Boîte à outils texte écrite entièrement en assembleur x86-64 avec NASM, sans
 
 ```
 .
+├── lib.asm          bibliothèque de fonctions communes
 ├── majuscules.asm   filtre majuscules
 ├── compte.asm       filtre compte
 ├── inverse.asm      filtre inverse
-├── tests.sh         tests automatisés contre les oracles
+├── test_lib.asm     tests de la bibliothèque
+├── tests.sh         tests des filtres contre les oracles
 ├── Makefile         construction, tests, nettoyage
 └── README.md
 ```
 
-Chaque programme est écrit d'un seul tenant à partir de `_start`. Il lit l'entrée par blocs avec `read` jusqu'à la fin de l'entrée, puis écrit son résultat avec `write` en bouclant tant que tout n'est pas écrit, et se termine par `exit` avec le code 0.
+Chaque filtre choisit son entrée avec `ouvrir_entree`, la lit par blocs avec `read` jusqu'à la fin, la traite avec les fonctions de la bibliothèque, puis écrit le résultat et sort avec le code 0.
+
+## Bibliothèque
+
+Les fonctions de `lib.asm` suivent la convention System V AMD64 : arguments dans `rdi` et `rsi`, retour dans `rax`, registres `rbx`, `rbp` et `r12` à `r15` rendus intacts.
+
+| Fonction | `rdi` | `rsi` | Retour dans `rax` | Registres modifiés |
+|---|---|---|---|---|
+| `longueur(chaine)` | adresse de la chaîne | | octets avant l'octet nul | `rax` |
+| `ecrire_chaine(fd, chaine)` | descripteur (`edi`) | adresse de la chaîne | octets écrits ou `-errno` | `rax`, `rcx`, `rdx`, `rsi`, `rdi`, `r11` |
+| `entier_vers_decimal(valeur, tampon)` | entier non signé | tampon d'au moins 21 octets | nombre de chiffres écrits | `rax`, `rcx`, `rdx`, `r8`, `r9` |
+| `en_majuscules(tampon, n)` | adresse du tampon | nombre d'octets | aucun, conversion sur place | `rax`, `rcx` |
+| `compter_lignes(tampon, n)` | adresse du tampon | nombre d'octets | nombre de sauts de ligne | `rax`, `rcx` |
+| `ouvrir_entree(argc, argv)` | `argc` | adresse de `argv[0]` | 0 sans argument, sinon descripteur ou `-errno` | `rax`, `rcx`, `rsi`, `rdi`, `r11` |
 
 ## Installation des outils
 
@@ -44,7 +59,7 @@ make          # assemble et lie majuscules, compte et inverse
 make clean    # supprime les fichiers objets et les exécutables
 ```
 
-Chaque source est assemblée par `nasm -f elf64 -g -F dwarf` (format objet Linux 64 bits, informations de débogage pour GDB), puis liée par `ld`. Le Makefile choisit l'éditeur de liens selon `uname -m` : `ld` sur x86-64, `x86_64-linux-gnu-ld` sur arm64. Le résultat est un exécutable lié statiquement :
+Chaque source est assemblée par `nasm -f elf64 -g -F dwarf` (format objet Linux 64 bits, informations de débogage pour GDB), puis liée par `ld`. Le Makefile choisit l'éditeur de liens selon `uname -m` : `ld` sur x86-64, `x86_64-linux-gnu-ld` sur arm64. `lib.o` est assemblé une seule fois et lié à chaque filtre. Le résultat est un exécutable lié statiquement :
 
 ```
 $ file majuscules
@@ -57,13 +72,16 @@ majuscules: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically link
 make test
 ```
 
-`make test` construit les filtres puis lance `tests.sh`, qui joue 13 cas et compare chaque sortie, octet par octet, à celle de l'oracle : entrée vide, texte de plusieurs lignes, caractères qui ne sont pas des lettres, entrée de 35 000 octets pour `majuscules` et `compte`, ligne vide, ligne de 256 caractères et ligne sans saut de ligne final pour `inverse`. Le script s'arrête au premier écart, affiche le cas fautif avec les sorties attendue et obtenue, et sort avec le code 1.
+`make test` construit tout, puis lance deux programmes :
+
+- `test_lib` appelle chaque fonction de la bibliothèque et contrôle les résultats et les six registres préservés : 21 vérifications. Il sort avec le numéro de la première en échec.
+- `tests.sh` joue 38 cas : les sorties sont comparées octet par octet à celles des oracles, par l'entrée standard puis avec un fichier en argument, entrée vide et entrée de 35 000 octets comprises. Les erreurs sont aussi contrôlées : fichier inexistant, répertoire, arguments en trop et `/dev/full`. Le script s'arrête au premier écart avec le code 1.
 
 ```
-ok : majuscules : entrée vide
+test_lib : toutes les fonctions répondent
 ...
-ok : inverse : sans saut de ligne final
-Tous les tests sont passés : 13 cas réussis.
+ok : inverse : /dev/full
+Tous les tests sont passés : 38 cas réussis.
 ```
 
 Les filtres sont lancés avec le préfixe `RUN` transmis par le Makefile : vide sur x86-64, `qemu-x86_64` sur arm64. Les jeux d'essai sont fictifs et sans accents : `wc` et `rev` ne sont fiables qu'en ASCII.
@@ -81,15 +99,67 @@ $ echo "bonjour" | ./inverse
 ruojnob
 ```
 
+Un filtre accepte aussi un fichier en argument :
+
+```bash
+$ printf 'un deux trois\nquatre\n' > notes.txt
+$ ./compte notes.txt
+21 2 4
+```
+
+En cas d'erreur, le filtre écrit un message sur la sortie d'erreur et sort avec le code 1 :
+
+| Situation | Message de `compte` |
+|---|---|
+| plus d'un argument | `compte : usage : compte [FICHIER]` |
+| fichier inexistant ou interdit | `compte : impossible d'ouvrir le fichier` |
+| répertoire en argument | `compte : impossible de lire l'entrée` |
+| sortie pleine (`/dev/full`) | `compte : impossible d'écrire le résultat` |
+
 Sur un poste arm64, préfixez chaque commande par `qemu-x86_64`, par exemple `echo "Le Lab 42" | qemu-x86_64 ./majuscules`.
 
 ## Écarts assumés avec le sujet et les oracles
 
-- **`compte` affiche `14 1 3` pour `printf 'un deux trois\n'`, et non `15 1 3`.** La chaîne compte 14 octets (2 + 1 + 4 + 1 + 5 + 1) et `wc -c` donne aussi 14 : la sortie suit l'oracle.
 - **`compte` ne traite que l'espace, la tabulation et le saut de ligne comme séparateurs de mots**, selon la définition du sujet. `wc` traite aussi la tabulation verticale, le saut de page et le retour chariot : les deux sorties sont identiques sur un texte qui ne contient pas ces trois caractères.
 - **`inverse` ajoute un saut de ligne final même si la ligne lue n'en avait pas**, comme l'impose le sujet ; `rev` n'en ajoute pas. Le test de ce cas compare à la sortie de `rev` suivie d'un saut de ligne.
 
+## Traces des appels système
+
+Traces obtenues avec `strace` sur un poste x86-64. Sur un poste arm64, utilisez `qemu-x86_64 -strace ./compte notes.txt`. La ligne `execve`, qui lance le programme, est omise.
+
+Fichier lu avec succès, `strace ./compte notes.txt` :
+
+```
+open("notes.txt", O_RDONLY)             = 3
+read(3, "un deux trois\nquatre\n", 4096) = 21
+read(3, "", 4096)                       = 0
+close(3)                                = 0
+write(1, "21 2 4\n", 7)                 = 7
+exit(0)                                 = ?
+```
+
+1. `open` : `ouvrir_entree` ouvre le fichier en lecture. Le noyau donne le descripteur 3, car 0, 1 et 2 sont déjà pris.
+2. `read` : le filtre demande 4 096 octets et en reçoit 21, tout le fichier.
+3. `read` : le retour 0 signale la fin du fichier.
+4. `close` : le descripteur 3 est fermé.
+5. `write` : `ecrire_chaine` écrit les 7 octets du résultat sur la sortie standard.
+6. `exit` : code 0. Le `?` indique que cet appel ne revient jamais.
+
+Fichier inexistant, `strace ./compte absent.txt` :
+
+```
+open("absent.txt", O_RDONLY)            = -1 ENOENT (No such file or directory)
+write(2, "compte : impossible d'ouvrir le "..., 40) = 40
+exit(1)                                 = ?
+```
+
+1. `open` : échec. Dans le programme, `rax` vaut -2 (`-ENOENT`) ; `strace` l'affiche sous la forme `-1 ENOENT`. Le saut signé `jl` mène au message d'erreur.
+2. `write` : le message part sur le descripteur 2, la sortie d'erreur. Rien n'est écrit sur la sortie standard.
+3. `exit` : code 1.
+
 ## Session GDB commentée
+
+Session enregistrée sur la version du TP 1 (commit `0974a52`) : les numéros de ligne et les étiquettes sont ceux de cette version.
 
 Session réelle sur `majuscules`, avec l'entrée `Le Lab 42` lue depuis un fichier. Sur un poste arm64, lancez `qemu-x86_64 -g 1234 ./majuscules < entree.txt &`, puis `gdb-multiarch ./majuscules` et `target remote :1234` à la place de `run`.
 

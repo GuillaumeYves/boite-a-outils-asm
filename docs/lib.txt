@@ -1,0 +1,113 @@
+
+lib.o:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000000000 <longueur>:
+   0:	31 c0                	xor    eax,eax
+
+0000000000000002 <longueur.suivant>:
+   2:	80 3c 07 00          	cmp    BYTE PTR [rdi+rax*1],0x0
+   6:	74 05                	je     d <longueur.fin>
+   8:	48 ff c0             	inc    rax
+   b:	eb f5                	jmp    2 <longueur.suivant>
+
+000000000000000d <longueur.fin>:
+   d:	c3                   	ret
+
+000000000000000e <ecrire_chaine>:
+   e:	55                   	push   rbp
+   f:	48 89 e5             	mov    rbp,rsp
+  12:	53                   	push   rbx
+  13:	41 54                	push   r12
+  15:	89 fb                	mov    ebx,edi
+  17:	49 89 f4             	mov    r12,rsi
+  1a:	48 89 f7             	mov    rdi,rsi
+  1d:	e8 de ff ff ff       	call   0 <longueur>
+  22:	48 89 c2             	mov    rdx,rax
+  25:	b8 01 00 00 00       	mov    eax,0x1
+  2a:	89 df                	mov    edi,ebx
+  2c:	4c 89 e6             	mov    rsi,r12
+  2f:	0f 05                	syscall
+  31:	41 5c                	pop    r12
+  33:	5b                   	pop    rbx
+  34:	5d                   	pop    rbp
+  35:	c3                   	ret
+
+0000000000000036 <entier_vers_decimal>:
+  36:	b9 0a 00 00 00       	mov    ecx,0xa
+  3b:	48 89 f8             	mov    rax,rdi
+  3e:	45 31 c0             	xor    r8d,r8d
+
+0000000000000041 <entier_vers_decimal.compter>:
+  41:	31 d2                	xor    edx,edx
+  43:	48 f7 f1             	div    rcx
+  46:	49 ff c0             	inc    r8
+  49:	48 85 c0             	test   rax,rax
+  4c:	75 f3                	jne    41 <entier_vers_decimal.compter>
+  4e:	4e 8d 0c 06          	lea    r9,[rsi+r8*1]
+  52:	41 c6 01 00          	mov    BYTE PTR [r9],0x0
+  56:	48 89 f8             	mov    rax,rdi
+
+0000000000000059 <entier_vers_decimal.remplir>:
+  59:	31 d2                	xor    edx,edx
+  5b:	48 f7 f1             	div    rcx
+  5e:	80 c2 30             	add    dl,0x30
+  61:	49 ff c9             	dec    r9
+  64:	41 88 11             	mov    BYTE PTR [r9],dl
+  67:	48 85 c0             	test   rax,rax
+  6a:	75 ed                	jne    59 <entier_vers_decimal.remplir>
+  6c:	4c 89 c0             	mov    rax,r8
+  6f:	c3                   	ret
+
+0000000000000070 <en_majuscules>:
+  70:	31 c9                	xor    ecx,ecx
+
+0000000000000072 <en_majuscules.boucle>:
+  72:	48 39 f1             	cmp    rcx,rsi
+  75:	73 16                	jae    8d <en_majuscules.fin>
+  77:	0f b6 04 0f          	movzx  eax,BYTE PTR [rdi+rcx*1]
+  7b:	3c 61                	cmp    al,0x61
+  7d:	72 09                	jb     88 <en_majuscules.suivant>
+  7f:	3c 7a                	cmp    al,0x7a
+  81:	77 05                	ja     88 <en_majuscules.suivant>
+  83:	2c 20                	sub    al,0x20
+  85:	88 04 0f             	mov    BYTE PTR [rdi+rcx*1],al
+
+0000000000000088 <en_majuscules.suivant>:
+  88:	48 ff c1             	inc    rcx
+  8b:	eb e5                	jmp    72 <en_majuscules.boucle>
+
+000000000000008d <en_majuscules.fin>:
+  8d:	c3                   	ret
+
+000000000000008e <compter_lignes>:
+  8e:	31 c0                	xor    eax,eax
+  90:	31 c9                	xor    ecx,ecx
+
+0000000000000092 <compter_lignes.boucle>:
+  92:	48 39 f1             	cmp    rcx,rsi
+  95:	73 0e                	jae    a5 <compter_lignes.fin>
+  97:	80 3c 0f 0a          	cmp    BYTE PTR [rdi+rcx*1],0xa
+  9b:	75 03                	jne    a0 <compter_lignes.suivant>
+  9d:	48 ff c0             	inc    rax
+
+00000000000000a0 <compter_lignes.suivant>:
+  a0:	48 ff c1             	inc    rcx
+  a3:	eb ed                	jmp    92 <compter_lignes.boucle>
+
+00000000000000a5 <compter_lignes.fin>:
+  a5:	c3                   	ret
+
+00000000000000a6 <ouvrir_entree>:
+  a6:	31 c0                	xor    eax,eax
+  a8:	48 83 ff 02          	cmp    rdi,0x2
+  ac:	72 10                	jb     be <ouvrir_entree.fin>
+  ae:	48 8b 7e 08          	mov    rdi,QWORD PTR [rsi+0x8]
+  b2:	be 00 00 00 00       	mov    esi,0x0
+  b7:	b8 02 00 00 00       	mov    eax,0x2
+  bc:	0f 05                	syscall
+
+00000000000000be <ouvrir_entree.fin>:
+  be:	c3                   	ret

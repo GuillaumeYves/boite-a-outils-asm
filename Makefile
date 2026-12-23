@@ -1,4 +1,5 @@
-# Makefile : construit les filtres et la bibliothèque, lance les tests.
+# Makefile : construit les filtres et la bibliothèque, lance les tests
+# et le désassemblage.
 
 # Choix des outils x86-64 et du lanceur selon la machine.
 ARCH := $(shell uname -m)
@@ -6,16 +7,19 @@ ifeq ($(ARCH),x86_64)
 LD := ld
 CC := gcc
 AR := ar
+OBJDUMP := objdump
 RUN :=
 else
 LD := x86_64-linux-gnu-ld
 CC := x86_64-linux-gnu-gcc
 AR := x86_64-linux-gnu-ar
+OBJDUMP := x86_64-linux-gnu-objdump
 RUN := qemu-x86_64 -L /usr/x86_64-linux-gnu
 endif
 CFLAGS := -Wall -Wextra -O2
 
 PROGRAMMES := majuscules compte inverse
+LISTINGS := docs/lib.txt docs/reference-O0.txt docs/reference-O2.txt
 
 all: $(PROGRAMMES) libtexte.a demo
 
@@ -25,6 +29,10 @@ all: $(PROGRAMMES) libtexte.a demo
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# Le même source C, sans optimisation puis en -O2.
+reference-%.o: reference.c reference.h
+	$(CC) -Wall -Wextra -$* -c $< -o $@
 
 main.o tests_c.o: texte.h
 
@@ -49,8 +57,17 @@ test: all test_lib tests_c
 	RUN="$(RUN)" bash tests.sh
 	$(RUN) ./tests_c
 
+desassemblage: $(LISTINGS)
+
+docs/%.txt: %.o
+	$(OBJDUMP) -d -M intel $< > $@
+
+# Objets de GCC cités ici : comme lib.o, make les refait s'ils manquent.
+docs/reference-O0.txt: reference-O0.o
+docs/reference-O2.txt: reference-O2.o
+
 clean:
 	rm -f *.o *.a $(PROGRAMMES) test_lib demo tests_c
 
-.PHONY: all test clean
+.PHONY: all test desassemblage clean
 .PRECIOUS: %.o

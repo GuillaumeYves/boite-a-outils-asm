@@ -1,0 +1,71 @@
+
+reference-O0.o:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000000000 <en_majuscules_c>:
+   0:	f3 0f 1e fa          	endbr64
+   4:	55                   	push   rbp
+   5:	48 89 e5             	mov    rbp,rsp
+   8:	48 89 7d e8          	mov    QWORD PTR [rbp-0x18],rdi
+   c:	48 89 75 e0          	mov    QWORD PTR [rbp-0x20],rsi
+  10:	48 c7 45 f8 00 00 00 	mov    QWORD PTR [rbp-0x8],0x0
+  17:	00 
+  18:	eb 49                	jmp    63 <en_majuscules_c+0x63>
+  1a:	48 8b 55 e8          	mov    rdx,QWORD PTR [rbp-0x18]
+  1e:	48 8b 45 f8          	mov    rax,QWORD PTR [rbp-0x8]
+  22:	48 01 d0             	add    rax,rdx
+  25:	0f b6 00             	movzx  eax,BYTE PTR [rax]
+  28:	3c 60                	cmp    al,0x60
+  2a:	7e 32                	jle    5e <en_majuscules_c+0x5e>
+  2c:	48 8b 55 e8          	mov    rdx,QWORD PTR [rbp-0x18]
+  30:	48 8b 45 f8          	mov    rax,QWORD PTR [rbp-0x8]
+  34:	48 01 d0             	add    rax,rdx
+  37:	0f b6 00             	movzx  eax,BYTE PTR [rax]
+  3a:	3c 7a                	cmp    al,0x7a
+  3c:	7f 20                	jg     5e <en_majuscules_c+0x5e>
+  3e:	48 8b 55 e8          	mov    rdx,QWORD PTR [rbp-0x18]
+  42:	48 8b 45 f8          	mov    rax,QWORD PTR [rbp-0x8]
+  46:	48 01 d0             	add    rax,rdx
+  49:	0f b6 00             	movzx  eax,BYTE PTR [rax]
+  4c:	8d 48 e0             	lea    ecx,[rax-0x20]
+  4f:	48 8b 55 e8          	mov    rdx,QWORD PTR [rbp-0x18]
+  53:	48 8b 45 f8          	mov    rax,QWORD PTR [rbp-0x8]
+  57:	48 01 d0             	add    rax,rdx
+  5a:	89 ca                	mov    edx,ecx
+  5c:	88 10                	mov    BYTE PTR [rax],dl
+  5e:	48 83 45 f8 01       	add    QWORD PTR [rbp-0x8],0x1
+  63:	48 8b 45 f8          	mov    rax,QWORD PTR [rbp-0x8]
+  67:	48 3b 45 e0          	cmp    rax,QWORD PTR [rbp-0x20]
+  6b:	72 ad                	jb     1a <en_majuscules_c+0x1a>
+  6d:	90                   	nop
+  6e:	90                   	nop
+  6f:	5d                   	pop    rbp
+  70:	c3                   	ret
+
+0000000000000071 <compter_lignes_c>:
+  71:	f3 0f 1e fa          	endbr64
+  75:	55                   	push   rbp
+  76:	48 89 e5             	mov    rbp,rsp
+  79:	48 89 7d e8          	mov    QWORD PTR [rbp-0x18],rdi
+  7d:	48 89 75 e0          	mov    QWORD PTR [rbp-0x20],rsi
+  81:	48 c7 45 f0 00 00 00 	mov    QWORD PTR [rbp-0x10],0x0
+  88:	00 
+  89:	48 c7 45 f8 00 00 00 	mov    QWORD PTR [rbp-0x8],0x0
+  90:	00 
+  91:	eb 1c                	jmp    af <compter_lignes_c+0x3e>
+  93:	48 8b 55 e8          	mov    rdx,QWORD PTR [rbp-0x18]
+  97:	48 8b 45 f8          	mov    rax,QWORD PTR [rbp-0x8]
+  9b:	48 01 d0             	add    rax,rdx
+  9e:	0f b6 00             	movzx  eax,BYTE PTR [rax]
+  a1:	3c 0a                	cmp    al,0xa
+  a3:	75 05                	jne    aa <compter_lignes_c+0x39>
+  a5:	48 83 45 f0 01       	add    QWORD PTR [rbp-0x10],0x1
+  aa:	48 83 45 f8 01       	add    QWORD PTR [rbp-0x8],0x1
+  af:	48 8b 45 f8          	mov    rax,QWORD PTR [rbp-0x8]
+  b3:	48 3b 45 e0          	cmp    rax,QWORD PTR [rbp-0x20]
+  b7:	72 da                	jb     93 <compter_lignes_c+0x22>
+  b9:	48 8b 45 f0          	mov    rax,QWORD PTR [rbp-0x10]
+  bd:	5d                   	pop    rbp
+  be:	c3                   	ret

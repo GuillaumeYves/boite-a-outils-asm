@@ -62,8 +62,12 @@ desassemblage: $(LISTINGS)
 docs/%.txt: %.o
 	$(OBJDUMP) -d -M intel $< > $@
 
+# Objets de GCC cités ici : comme lib.o, make les refait s'ils manquent.
+docs/reference-O0.txt: reference-O0.o
+docs/reference-O2.txt: reference-O2.o
+
 clean:
 	rm -f *.o *.a $(PROGRAMMES) test_lib demo tests_c
 
 .PHONY: all test desassemblage clean
-.PRECIOUS: %.o reference-%.o
+.PRECIOUS: %.o

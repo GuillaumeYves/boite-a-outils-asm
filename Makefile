@@ -35,6 +35,7 @@ reference-%.o: reference.c reference.h
 	$(CC) -Wall -Wextra -$* -c $< -o $@
 
 main.o tests_c.o: texte.h
+chrono.o: texte.h reference.h
 
 # Édition de liens statique, sans bibliothèque C : chaque programme est lié
 # avec lib.o, assemblé une seule fois.
@@ -50,6 +51,9 @@ demo: main.o libtexte.a
 
 tests_c: tests_c.o libtexte.a
 	$(CC) $< -L. -ltexte -o $@
+
+chrono-%: chrono.o reference-%.o libtexte.a
+	$(CC) chrono.o reference-$*.o -L. -ltexte -o $@
 
 # Teste la bibliothèque, puis les filtres, puis les fonctions vues du C.
 test: all test_lib tests_c
@@ -67,7 +71,7 @@ docs/reference-O0.txt: reference-O0.o
 docs/reference-O2.txt: reference-O2.o
 
 clean:
-	rm -f *.o *.a $(PROGRAMMES) test_lib demo tests_c
+	rm -f *.o *.a $(PROGRAMMES) test_lib demo tests_c chrono-O0 chrono-O2
 
 .PHONY: all test desassemblage clean
 .PRECIOUS: %.o

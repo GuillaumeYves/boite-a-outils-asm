@@ -1,6 +1,6 @@
 # boite-a-outils-asm
 
-Boîte à outils texte écrite entièrement en assembleur x86-64 avec NASM, sans aucune dépendance, pas même la bibliothèque C. Chaque outil est un filtre Unix : il lit un fichier ou l'entrée standard, transforme le texte et écrit sur la sortie standard, en n'utilisant que les appels système `open`, `read`, `write`, `close` et `exit`. Le code commun est regroupé dans une bibliothèque, `lib.asm`.
+Boîte à outils texte écrite en assembleur x86-64 avec NASM : trois filtres sans aucune dépendance, pas même la bibliothèque C, et une bibliothèque statique, `libtexte.a`, que l'on peut appeler depuis le C. Chaque outil est un filtre Unix : il lit un fichier ou l'entrée standard, transforme le texte et écrit sur la sortie standard, en n'utilisant que les appels système `open`, `read`, `write`, `close` et `exit`. Le code commun est regroupé dans une bibliothèque, `lib.asm`.
 
 | Filtre | Rôle | Oracle de test |
 |---|---|---|
@@ -18,7 +18,15 @@ Boîte à outils texte écrite entièrement en assembleur x86-64 avec NASM, sans
 ├── inverse.asm      filtre inverse
 ├── test_lib.asm     tests de la bibliothèque
 ├── tests.sh         tests des filtres contre les oracles
-├── Makefile         construction, tests, nettoyage
+├── texte.h          prototypes C de libtexte.a
+├── main.c           démonstration en C (demo)
+├── tests_c.c        tests des fonctions contre la libc
+├── reference.c, .h  deux fonctions réécrites en C, pour comparaison
+├── chrono.c         temps des versions NASM et C
+├── matrice.c        effet de la localité mémoire
+├── arm/             compter_lignes pour ARM 64 bits et son test
+├── docs/            rapport et listings désassemblés
+├── Makefile         construction, tests, désassemblage, mesures, nettoyage
 └── README.md
 ```
 
@@ -36,6 +44,28 @@ Les fonctions de `lib.asm` suivent la convention System V AMD64 : arguments dans
 | `en_majuscules(tampon, n)` | adresse du tampon | nombre d'octets | aucun, conversion sur place | `rax`, `rcx` |
 | `compter_lignes(tampon, n)` | adresse du tampon | nombre d'octets | nombre de sauts de ligne | `rax`, `rcx` |
 | `ouvrir_entree(argc, argv)` | `argc` | adresse de `argv[0]` | 0 sans argument, sinon descripteur ou `-errno` | `rax`, `rcx`, `rsi`, `rdi`, `r11` |
+
+### Appel depuis le C
+
+`libtexte.a` contient `lib.o`, et `texte.h` déclare les cinq premières fonctions du tableau. `ouvrir_entree` reste réservée aux filtres. La bibliothèque se place après le fichier qui l'utilise :
+
+```bash
+gcc main.c -L. -ltexte -o demo
+```
+
+```
+$ ./demo
+Le Lab 42
+assembleur et C
+octets : 26
+lignes : 2
+LE LAB 42
+ASSEMBLEUR ET C
+```
+
+## Rapport
+
+[`docs/rapport.md`](docs/rapport.md) compare la version NASM au code produit par GCC en `-O0` et en `-O2` : listings annotés, temps d'exécution, localité mémoire.
 
 ## Installation des outils
 
@@ -55,11 +85,13 @@ sudo apt update && sudo apt install -y nasm make gcc gdb-multiarch qemu-user \
 ## Construction
 
 ```bash
-make          # assemble et lie majuscules, compte et inverse
-make clean    # supprime les fichiers objets et les exécutables
+make                  # filtres, libtexte.a et demo
+make desassemblage    # écrit les listings dans docs/
+make mesures          # lance chrono-O0, chrono-O2 et matrice
+make clean            # supprime les objets, l'archive et les exécutables
 ```
 
-Chaque source est assemblée par `nasm -f elf64 -g -F dwarf` (format objet Linux 64 bits, informations de débogage pour GDB), puis liée par `ld`. Le Makefile choisit l'éditeur de liens selon `uname -m` : `ld` sur x86-64, `x86_64-linux-gnu-ld` sur arm64. `lib.o` est assemblé une seule fois et lié à chaque filtre. Le résultat est un exécutable lié statiquement :
+Chaque source est assemblée par `nasm -f elf64 -g -F dwarf` (format objet Linux 64 bits, informations de débogage pour GDB), puis liée par `ld`. Le Makefile choisit les outils selon `uname -m` : `ld`, `gcc`, `ar` et `objdump` sur x86-64, leurs versions `x86_64-linux-gnu-` sur arm64. Seul `matrice` est toujours compilé par le `gcc` natif, car il mesure la mémoire de la machine. `lib.o` est assemblé une seule fois et lié à chaque filtre. Un filtre est un exécutable lié statiquement :
 
 ```
 $ file majuscules
@@ -72,19 +104,22 @@ majuscules: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically link
 make test
 ```
 
-`make test` construit tout, puis lance deux programmes :
+`make test` construit tout, puis lance trois programmes :
 
 - `test_lib` appelle chaque fonction de la bibliothèque et contrôle les résultats et les six registres préservés : 21 vérifications. Il sort avec le numéro de la première en échec.
 - `tests.sh` joue 38 cas : les sorties sont comparées octet par octet à celles des oracles, par l'entrée standard puis avec un fichier en argument, entrée vide et entrée de 35 000 octets comprises. Les erreurs sont aussi contrôlées : fichier inexistant, répertoire, arguments en trop et `/dev/full`. Le script s'arrête au premier écart avec le code 1.
+- `tests_c` fait 20 vérifications depuis le C : les résultats sont comparés à ceux de la libc (`strlen`, `toupper`, `snprintf`, `memchr`), cas limites compris. Il sort avec le code 1 si l'une échoue.
 
 ```
 test_lib : toutes les fonctions répondent
 ...
 ok : inverse : /dev/full
 Tous les tests sont passés : 38 cas réussis.
+...
+tests_c : toutes les vérifications sont passées
 ```
 
-Les filtres sont lancés avec le préfixe `RUN` transmis par le Makefile : vide sur x86-64, `qemu-x86_64` sur arm64. Les jeux d'essai sont fictifs et sans accents : `wc` et `rev` ne sont fiables qu'en ASCII.
+Les filtres sont lancés avec le préfixe `RUN` transmis par le Makefile : vide sur x86-64, `qemu-x86_64 -L /usr/x86_64-linux-gnu` sur arm64. Les jeux d'essai sont fictifs et sans accents : `wc` et `rev` ne sont fiables qu'en ASCII.
 
 ## Utilisation
 

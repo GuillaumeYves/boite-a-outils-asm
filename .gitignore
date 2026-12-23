@@ -7,3 +7,6 @@
 /test_lib
 /demo
 /tests_c
+/chrono-O0
+/chrono-O2
+/matrice
